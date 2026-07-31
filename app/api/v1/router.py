@@ -1,5 +1,3 @@
-"""v1 API routerlarini yig'ish."""
-
 from fastapi import APIRouter
 
 from app.api.v1 import admin, apply, auth, profile, resume, vacancy

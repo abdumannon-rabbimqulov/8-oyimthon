@@ -24,9 +24,9 @@ class Settings(BaseSettings):
     API_PREFIX: str = "/api"
 
     # --- Ma'lumotlar bazasi ---
-    POSTGRES_USER: str = "jobify"
-    POSTGRES_PASSWORD: str = "jobify"
-    POSTGRES_DB: str = "jobify"
+    POSTGRES_USER: str = "job"
+    POSTGRES_PASSWORD: str = "job"
+    POSTGRES_DB: str = "job"
     POSTGRES_HOST: str = "localhost"
     POSTGRES_PORT: int = 5432
     # To'liq DSN berilsa (masalan deploy paytida) — yuqoridagilar e'tiborsiz qoldiriladi.
