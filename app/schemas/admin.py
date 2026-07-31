@@ -26,4 +26,6 @@ class RoleUpdate(BaseModel):
 
 
 class BlockUpdate(BaseModel):
-    is_blocked: bool = Field(examples=[True])
+    is_blocked: bool = Field(
+        examples=[True], description="`true` — hisob bloklanadi (`is_active=false`)"
+    )

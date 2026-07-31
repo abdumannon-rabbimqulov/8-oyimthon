@@ -13,7 +13,7 @@ from app.schemas.vacancy import VacancyShortOut
 class ApplyCreate(BaseModel):
     resume_id: int | None = Field(
         default=None,
-        description="Ixtiyoriy. Berilmasa, candidate'ning asosiy (is_primary) resume'si olinadi.",
+        description="Ixtiyoriy. Berilmasa, candidate'ning oxirgi resume'si biriktiriladi.",
     )
     cover_letter: str | None = Field(
         default=None, max_length=5000, examples=["Ushbu lavozimga qiziqaman, chunki..."]
@@ -22,7 +22,6 @@ class ApplyCreate(BaseModel):
 
 class ApplyStatusUpdate(BaseModel):
     status: ApplyStatus = Field(examples=[ApplyStatus.REVIEWED])
-    hr_note: str | None = Field(default=None, max_length=2000)
 
 
 class ApplyOut(BaseModel):
@@ -34,6 +33,4 @@ class ApplyOut(BaseModel):
     resume: ResumeShortOut | None
     cover_letter: str | None
     status: ApplyStatus
-    hr_note: str | None
     created_at: datetime
-    updated_at: datetime

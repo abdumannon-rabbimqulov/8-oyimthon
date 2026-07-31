@@ -92,7 +92,7 @@ async def test_cannot_use_someone_elses_resume(
 ) -> None:
     other = await register_and_login(client, "other-candidate@test.uz", "candidate")
     await client.post(
-        "/api/resumes/", headers=other, json={"title": "Boshqa resume", "skills": []}
+        "/api/resumes/", headers=other, json={"title": "Boshqa resume"}
     )
 
     response = await client.post(
@@ -101,7 +101,7 @@ async def test_cannot_use_someone_elses_resume(
     assert response.status_code == 403
 
 
-async def test_hr_changes_status_and_candidate_gets_notification(
+async def test_hr_changes_apply_status(
     client: AsyncClient,
     candidate_headers: dict[str, str],
     hr_headers: dict[str, str],
@@ -114,14 +114,10 @@ async def test_hr_changes_status_and_candidate_gets_notification(
     response = await client.patch(
         f"/api/apply/{apply_id}/status/",
         headers=hr_headers,
-        json={"status": "interview", "hr_note": "Dushanba kuni suhbat"},
+        json={"status": "interview"},
     )
     assert response.status_code == 200
     assert response.json()["status"] == "interview"
-
-    notifications = await client.get("/api/notifications/", headers=candidate_headers)
-    titles = [item["title"] for item in notifications.json()["items"]]
-    assert "Ariza holati o'zgardi" in titles
 
 
 async def test_candidate_cannot_change_status(

@@ -13,18 +13,18 @@ from app.core.exceptions import (
     ValidationError,
 )
 from app.models.apply import Apply
-from app.models.enums import ApplyStatus, NotificationType, Role
+from app.models.enums import ApplyStatus, Role
 from app.models.resume import Resume
 from app.models.user import User
 from app.models.vacancy import Vacancy
 from app.schemas.apply import ApplyCreate
-from app.services.notification import notify
+from app.services.email import queue_email
 
 # Candidate faqat shu holatdagi arizani bekor qila oladi.
 CANCELABLE_STATUSES = {ApplyStatus.PENDING}
 
 
-async def validate_vacancy_open(vacancy: Vacancy) -> None:
+def validate_vacancy_open(vacancy: Vacancy) -> None:
     """Vakansiya apply qilish uchun ochiqmi."""
     if not vacancy.is_active:
         raise ValidationError("Bu vakansiya yopilgan")
@@ -46,11 +46,11 @@ async def resolve_resume(
             raise PermissionDeniedError("Bu resume sizga tegishli emas")
         return resume
 
-    # Berilmasa — asosiy resume, u ham bo'lmasa eng oxirgisi.
+    # Berilmasa — eng oxirgi yaratilgan resume.
     return await db.scalar(
         select(Resume)
         .where(Resume.candidate_id == candidate.id)
-        .order_by(Resume.is_primary.desc(), Resume.created_at.desc())
+        .order_by(Resume.created_at.desc(), Resume.id.desc())
         .limit(1)
     )
 
@@ -62,7 +62,7 @@ async def create_apply(
     payload: ApplyCreate,
 ) -> Apply:
     """Arizani yaratadi: takrorlanish, deadline va resume tekshiruvlari bilan."""
-    await validate_vacancy_open(vacancy)
+    validate_vacancy_open(vacancy)
 
     existing = await db.scalar(
         select(Apply).where(
@@ -84,22 +84,16 @@ async def create_apply(
         status=ApplyStatus.PENDING,
     )
     db.add(apply)
-    await db.flush()
+    await db.commit()
 
     hr_user = await db.get(User, vacancy.company.user_id)
     if hr_user is not None:
-        await notify(
-            db,
-            hr_user,
-            title="Yangi ariza",
-            message=(
-                f"{candidate.full_name} «{vacancy.title}» vakansiyasiga ariza topshirdi."
-            ),
-            type_=NotificationType.APPLY,
-            link=f"/api/apply/{apply.id}/",
+        queue_email(
+            hr_user.email,
+            "Yangi ariza",
+            f"{candidate.full_name} «{vacancy.title}» vakansiyasiga ariza topshirdi.",
         )
 
-    await db.commit()
     return await get_apply_or_404(db, apply.id)
 
 
@@ -138,30 +132,16 @@ def ensure_is_vacancy_owner(user: User, apply: Apply) -> None:
         raise PermissionDeniedError("Faqat vakansiya egasi ariza holatini o'zgartira oladi")
 
 
-async def update_status(
-    db: AsyncSession,
-    apply: Apply,
-    status: ApplyStatus,
-    hr_note: str | None,
-) -> Apply:
+async def update_status(db: AsyncSession, apply: Apply, status: ApplyStatus) -> Apply:
     apply.status = status
-    if hr_note is not None:
-        apply.hr_note = hr_note
-    await db.flush()
+    await db.commit()
 
-    await notify(
-        db,
-        apply.candidate,
-        title="Ariza holati o'zgardi",
-        message=(
-            f"«{apply.vacancy.title}» vakansiyasidagi arizangiz holati: {status.value}."
-            + (f"\nHR izohi: {hr_note}" if hr_note else "")
-        ),
-        type_=NotificationType.APPLY_STATUS,
-        link=f"/api/apply/{apply.id}/",
+    queue_email(
+        apply.candidate.email,
+        "Ariza holati o'zgardi",
+        f"«{apply.vacancy.title}» vakansiyasidagi arizangiz holati: {status.value}.",
     )
 
-    await db.commit()
     return await get_apply_or_404(db, apply.id)
 
 
@@ -169,6 +149,4 @@ def ensure_can_cancel(user: User, apply: Apply) -> None:
     if apply.candidate_id != user.id and user.role != Role.ADMIN:
         raise PermissionDeniedError("Faqat ariza egasi uni bekor qila oladi")
     if apply.status not in CANCELABLE_STATUSES and user.role != Role.ADMIN:
-        raise ValidationError(
-            "Faqat 'pending' holatidagi arizani bekor qilish mumkin"
-        )
+        raise ValidationError("Faqat 'pending' holatidagi arizani bekor qilish mumkin")

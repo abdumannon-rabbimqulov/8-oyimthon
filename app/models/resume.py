@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String, Text
+from sqlalchemy import ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin
-from app.models.types import JSONList
 
 if TYPE_CHECKING:
     from app.models.apply import Apply
@@ -27,13 +26,10 @@ class Resume(Base, TimestampMixin):
     summary: Mapped[str | None] = mapped_column(Text)
     education: Mapped[str | None] = mapped_column(Text)
     experience: Mapped[str | None] = mapped_column(Text)
-    skills: Mapped[list[Any]] = mapped_column(JSONList, default=list, nullable=False)
-    is_primary: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-
-    # PDF fayl (ixtiyoriy — resume avval matn sifatida yaratiladi, keyin fayl yuklanadi)
+    # Ko'nikmalar vergul bilan ajratilgan matn sifatida saqlanadi: "python, sql".
+    skills: Mapped[str | None] = mapped_column(Text)
+    # PDF fayl (ixtiyoriy — resume avval matn sifatida yaratiladi, keyin fayl yuklanadi).
     file_path: Mapped[str | None] = mapped_column(String(255))
-    file_name: Mapped[str | None] = mapped_column(String(255))
-    file_size: Mapped[int | None] = mapped_column(Integer)
 
     candidate: Mapped[User] = relationship(back_populates="resumes")
     applies: Mapped[list[Apply]] = relationship(back_populates="resume")

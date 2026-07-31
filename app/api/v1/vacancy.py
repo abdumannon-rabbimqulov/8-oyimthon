@@ -17,7 +17,7 @@ from app.models.enums import Role
 from app.models.vacancy import Vacancy
 from app.schemas.apply import ApplyOut
 from app.schemas.common import Message, PageOut
-from app.schemas.filters import VacancyFilter, VacancyFilterDep
+from app.schemas.filters import VacancyFilterDep
 from app.schemas.vacancy import VacancyCreate, VacancyOut, VacancyUpdate
 from app.services import cache, vacancy_service
 
@@ -30,7 +30,7 @@ router = APIRouter(prefix="/vacancies", tags=["Vacancy"])
     summary="Vakansiyalar ro'yxati (ochiq)",
     description=(
         "Qidiruv, filtr, saralash va sahifalash bilan. Token yuborilsa javobda "
-        "`is_applied` va `is_favorite` belgilari ham qaytadi. "
+        "`is_applied` belgisi ham qaytadi. "
         "Oddiy foydalanuvchiga faqat faol vakansiyalar ko'rinadi."
     ),
 )
@@ -101,7 +101,6 @@ async def create_vacancy(
     "/{vacancy_id}/",
     response_model=VacancyOut,
     summary="Vakansiya tafsilotlari",
-    description="Har bir ochilishda `views_count` bittaga oshadi.",
 )
 async def get_vacancy(vacancy_id: int, db: DbSession, user: OptionalUser) -> VacancyOut:
     vacancy = await vacancy_service.get_vacancy_or_404(db, vacancy_id)
@@ -111,18 +110,11 @@ async def get_vacancy(vacancy_id: int, db: DbSession, user: OptionalUser) -> Vac
         if user is None or vacancy.company.user_id != user.id:
             raise PermissionDeniedError("Bu vakansiya faol emas")
 
-    vacancy.views_count += 1
-    await db.commit()
-    await db.refresh(vacancy)
-
-    counts, applied, favorites = await vacancy_service.annotations_for(
-        db, [vacancy.id], user
-    )
+    counts, applied = await vacancy_service.annotations_for(db, [vacancy.id], user)
     return vacancy_service.serialize(
         vacancy,
         applies_count=counts.get(vacancy.id, 0),
         is_applied=vacancy.id in applied if user else None,
-        is_favorite=vacancy.id in favorites if user else None,
     )
 
 
@@ -144,7 +136,7 @@ async def update_vacancy(
     await db.refresh(vacancy)
     await cache.invalidate(vacancy_service.CACHE_PREFIX)
 
-    counts, _, _ = await vacancy_service.annotations_for(db, [vacancy.id], None)
+    counts, _ = await vacancy_service.annotations_for(db, [vacancy.id], None)
     return vacancy_service.serialize(vacancy, applies_count=counts.get(vacancy.id, 0))
 
 

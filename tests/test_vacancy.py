@@ -35,14 +35,10 @@ async def test_list_is_public_and_paginated(client: AsyncClient, vacancy_id: int
         ("search=java", 0),
         ("city=Tashkent", 1),
         ("city=Samarqand", 0),
-        ("work_mode=remote", 1),
-        ("work_mode=onsite", 0),
-        ("experience_level=middle", 1),
+        ("employment_type=full_time", 1),
         ("employment_type=internship", 0),
         ("salary_min=10000000", 1),
         ("salary_min=20000000", 0),
-        ("skills=fastapi", 1),
-        ("skills=django", 0),
     ],
 )
 async def test_search_and_filters(
@@ -53,10 +49,10 @@ async def test_search_and_filters(
     assert response.json()["total"] == expected
 
 
-async def test_detail_increments_views(client: AsyncClient, vacancy_id: int) -> None:
-    first = await client.get(f"/api/vacancies/{vacancy_id}/")
-    second = await client.get(f"/api/vacancies/{vacancy_id}/")
-    assert second.json()["views_count"] == first.json()["views_count"] + 1
+async def test_detail_returns_company(client: AsyncClient, vacancy_id: int) -> None:
+    response = await client.get(f"/api/vacancies/{vacancy_id}/")
+    assert response.status_code == 200
+    assert response.json()["company"]["name"] == "Test LLC"
 
 
 async def test_other_hr_cannot_update(

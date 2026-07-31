@@ -5,16 +5,9 @@ from typing import Annotated
 
 from fastapi import Depends, Query
 
-from app.models.enums import ApplyStatus, EmploymentType, ExperienceLevel, Role, WorkMode
+from app.models.enums import ApplyStatus, EmploymentType, Role
 
-VACANCY_ORDERING = [
-    "-created_at",
-    "created_at",
-    "-salary_max",
-    "salary_max",
-    "-views_count",
-    "title",
-]
+VACANCY_ORDERING = ["-created_at", "created_at", "-salary_max", "salary_max", "title"]
 
 
 @dataclass(slots=True)
@@ -22,15 +15,11 @@ class VacancyFilter:
     """`GET /api/vacancies/` uchun qidiruv va filtr parametrlari."""
 
     search: str | None = None
-    country: str | None = None
     city: str | None = None
     employment_type: EmploymentType | None = None
-    work_mode: WorkMode | None = None
-    experience_level: ExperienceLevel | None = None
     salary_min: int | None = None
     salary_max: int | None = None
     company_id: int | None = None
-    skills: list[str] | None = None
     is_active: bool | None = None
     ordering: str = "-created_at"
 
@@ -44,11 +33,8 @@ def vacancy_filter_params(
         str | None,
         Query(description="Sarlavha, tavsif yoki kompaniya nomi bo'yicha qidiruv"),
     ] = None,
-    country: Annotated[str | None, Query(description="Davlat")] = None,
     city: Annotated[str | None, Query(description="Shahar")] = None,
     employment_type: Annotated[EmploymentType | None, Query()] = None,
-    work_mode: Annotated[WorkMode | None, Query()] = None,
-    experience_level: Annotated[ExperienceLevel | None, Query()] = None,
     salary_min: Annotated[
         int | None, Query(ge=0, description="Maoshning quyi chegarasi (dan)")
     ] = None,
@@ -56,10 +42,6 @@ def vacancy_filter_params(
         int | None, Query(ge=0, description="Maoshning yuqori chegarasi (gacha)")
     ] = None,
     company_id: Annotated[int | None, Query(description="Kompaniya profili ID si")] = None,
-    skills: Annotated[
-        list[str] | None,
-        Query(description="Ko'nikmalar; bir nechta marta yuborish mumkin: ?skills=python&skills=sql"),
-    ] = None,
     is_active: Annotated[
         bool | None,
         Query(description="Faqat admin uchun; oddiy foydalanuvchiga har doim faol vakansiyalar"),
@@ -70,15 +52,11 @@ def vacancy_filter_params(
 ) -> VacancyFilter:
     return VacancyFilter(
         search=search,
-        country=country,
         city=city,
         employment_type=employment_type,
-        work_mode=work_mode,
-        experience_level=experience_level,
         salary_min=salary_min,
         salary_max=salary_max,
         company_id=company_id,
-        skills=[s.strip().lower() for s in skills if s.strip()] if skills else None,
         is_active=is_active,
         ordering=ordering if ordering in VACANCY_ORDERING else "-created_at",
     )
@@ -109,15 +87,15 @@ ApplyFilterDep = Annotated[ApplyFilter, Depends(apply_filter_params)]
 class UserFilter:
     search: str | None = None
     role: Role | None = None
-    is_blocked: bool | None = None
+    is_active: bool | None = None
 
 
 def user_filter_params(
     search: Annotated[str | None, Query(description="Email yoki ism bo'yicha")] = None,
     role: Annotated[Role | None, Query()] = None,
-    is_blocked: Annotated[bool | None, Query()] = None,
+    is_active: Annotated[bool | None, Query()] = None,
 ) -> UserFilter:
-    return UserFilter(search=search, role=role, is_blocked=is_blocked)
+    return UserFilter(search=search, role=role, is_active=is_active)
 
 
 UserFilterDep = Annotated[UserFilter, Depends(user_filter_params)]

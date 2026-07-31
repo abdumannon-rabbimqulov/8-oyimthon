@@ -1,8 +1,6 @@
 """Vacancy biznes-mantiqi: filtrlash, ruxsat tekshiruvi, serializatsiya."""
 
-from typing import Any
-
-from sqlalchemy import Select, Text, cast, func, or_, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -10,7 +8,6 @@ from app.api.deps import Pagination
 from app.core.exceptions import NotFoundError, PermissionDeniedError
 from app.models.apply import Apply
 from app.models.enums import Role
-from app.models.favorite import Favorite
 from app.models.profile import CompanyProfile
 from app.models.user import User
 from app.models.vacancy import Vacancy
@@ -31,26 +28,16 @@ def apply_filters(stmt: Select, filters: VacancyFilter) -> Select:
                 CompanyProfile.name.ilike(pattern),
             )
         )
-    if filters.country:
-        stmt = stmt.where(Vacancy.country.ilike(filters.country))
     if filters.city:
         stmt = stmt.where(Vacancy.city.ilike(filters.city))
     if filters.employment_type:
         stmt = stmt.where(Vacancy.employment_type == filters.employment_type)
-    if filters.work_mode:
-        stmt = stmt.where(Vacancy.work_mode == filters.work_mode)
-    if filters.experience_level:
-        stmt = stmt.where(Vacancy.experience_level == filters.experience_level)
     if filters.salary_min is not None:
         stmt = stmt.where(Vacancy.salary_max >= filters.salary_min)
     if filters.salary_max is not None:
         stmt = stmt.where(Vacancy.salary_min <= filters.salary_max)
     if filters.company_id:
         stmt = stmt.where(Vacancy.company_id == filters.company_id)
-    if filters.skills:
-        # JSON massivni matnga aylantirib qidiramiz — PostgreSQL va SQLite'da bir xil ishlaydi.
-        for skill in filters.skills:
-            stmt = stmt.where(cast(Vacancy.skills, Text).ilike(f'%"{skill}"%'))
     if filters.is_active is not None:
         stmt = stmt.where(Vacancy.is_active.is_(filters.is_active))
     return stmt
@@ -114,10 +101,10 @@ async def get_user_company(db: AsyncSession, user: User) -> CompanyProfile:
 
 async def annotations_for(
     db: AsyncSession, vacancy_ids: list[int], user: User | None
-) -> tuple[dict[int, int], set[int], set[int]]:
-    """Ro'yxat uchun: arizalar soni, foydalanuvchi apply qilganlari va sevimlilari."""
+) -> tuple[dict[int, int], set[int]]:
+    """Ro'yxat uchun: arizalar soni va foydalanuvchi apply qilgan vakansiyalar."""
     if not vacancy_ids:
-        return {}, set(), set()
+        return {}, set()
 
     counts_result = await db.execute(
         select(Apply.vacancy_id, func.count(Apply.id))
@@ -127,7 +114,6 @@ async def annotations_for(
     counts = {row[0]: row[1] for row in counts_result.all()}
 
     applied: set[int] = set()
-    favorites: set[int] = set()
     if user is not None:
         applied_rows = await db.execute(
             select(Apply.vacancy_id).where(
@@ -136,14 +122,7 @@ async def annotations_for(
         )
         applied = set(applied_rows.scalars().all())
 
-        favorite_rows = await db.execute(
-            select(Favorite.vacancy_id).where(
-                Favorite.vacancy_id.in_(vacancy_ids), Favorite.user_id == user.id
-            )
-        )
-        favorites = set(favorite_rows.scalars().all())
-
-    return counts, applied, favorites
+    return counts, applied
 
 
 def serialize(
@@ -151,12 +130,10 @@ def serialize(
     *,
     applies_count: int | None = None,
     is_applied: bool | None = None,
-    is_favorite: bool | None = None,
 ) -> VacancyOut:
     out = VacancyOut.model_validate(vacancy)
     out.applies_count = applies_count
     out.is_applied = is_applied
-    out.is_favorite = is_favorite
     return out
 
 
@@ -164,13 +141,12 @@ async def serialize_many(
     db: AsyncSession, vacancies: list[Vacancy], user: User | None
 ) -> list[VacancyOut]:
     ids = [vacancy.id for vacancy in vacancies]
-    counts, applied, favorites = await annotations_for(db, ids, user)
+    counts, applied = await annotations_for(db, ids, user)
     return [
         serialize(
             vacancy,
             applies_count=counts.get(vacancy.id, 0),
             is_applied=vacancy.id in applied if user else None,
-            is_favorite=vacancy.id in favorites if user else None,
         )
         for vacancy in vacancies
     ]
@@ -178,7 +154,3 @@ async def serialize_many(
 
 def cache_key(filters: VacancyFilter, pagination: Pagination) -> str:
     return f"{CACHE_PREFIX}{filters.cache_key()}|page={pagination.page}|size={pagination.page_size}"
-
-
-def dump_page(items: list[VacancyOut]) -> list[dict[str, Any]]:
-    return [item.model_dump(mode="json") for item in items]

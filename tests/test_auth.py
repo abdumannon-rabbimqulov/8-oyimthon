@@ -6,7 +6,7 @@ from httpx import AsyncClient
 pytestmark = pytest.mark.asyncio
 
 
-async def test_register_creates_candidate_profile(client: AsyncClient) -> None:
+async def test_register_candidate(client: AsyncClient) -> None:
     response = await client.post(
         "/api/auth/register/",
         json={
@@ -66,7 +66,7 @@ async def test_login_wrong_password(client: AsyncClient, candidate_headers) -> N
     assert response.status_code == 400
 
 
-async def test_refresh_rotates_and_revokes_old(client: AsyncClient) -> None:
+async def test_refresh_returns_new_tokens(client: AsyncClient) -> None:
     await client.post(
         "/api/auth/register/",
         json={
@@ -79,21 +79,24 @@ async def test_refresh_rotates_and_revokes_old(client: AsyncClient) -> None:
     login = await client.post(
         "/api/auth/login/", json={"email": "rotate@test.uz", "password": "Parol123"}
     )
-    old_refresh = login.json()["refresh_token"]
+    refresh_token = login.json()["refresh_token"]
 
-    first = await client.post("/api/auth/refresh/", json={"refresh_token": old_refresh})
-    assert first.status_code == 200
+    response = await client.post(
+        "/api/auth/refresh/", json={"refresh_token": refresh_token}
+    )
+    assert response.status_code == 200
+    assert response.json()["access_token"]
 
-    # Eski token qayta ishlatilmaydi.
-    second = await client.post("/api/auth/refresh/", json={"refresh_token": old_refresh})
-    assert second.status_code == 401
+    # Yaroqsiz token qabul qilinmaydi.
+    invalid = await client.post("/api/auth/refresh/", json={"refresh_token": "aaa.bbb.ccc"})
+    assert invalid.status_code == 401
 
 
 async def test_me_requires_token(client: AsyncClient) -> None:
     assert (await client.get("/api/auth/me/")).status_code == 401
 
 
-async def test_change_password_and_logout(
+async def test_change_password(
     client: AsyncClient, candidate_headers: dict[str, str]
 ) -> None:
     response = await client.post(
@@ -112,16 +115,4 @@ async def test_change_password_and_logout(
         "/api/auth/login/", json={"email": "candidate@test.uz", "password": "YangiParol1"}
     )
     assert new_login.status_code == 200
-
-    tokens = new_login.json()
-    logout = await client.post(
-        "/api/auth/logout/",
-        headers={"Authorization": f"Bearer {tokens['access_token']}"},
-        json={"refresh_token": tokens["refresh_token"]},
-    )
-    assert logout.status_code == 200
-
-    refresh = await client.post(
-        "/api/auth/refresh/", json={"refresh_token": tokens["refresh_token"]}
-    )
-    assert refresh.status_code == 401
+    assert new_login.json()["access_token"]

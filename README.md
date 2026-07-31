@@ -25,7 +25,6 @@ FastAPI + PostgreSQL + JWT + Celery + Redis + Docker asosida qurilgan.
 - [Ma'lumotlar bazasi](#malumotlar-bazasi)
 - [Celery, Redis va email](#celery-redis-va-email)
 - [Testlar](#testlar)
-- [Postman](#postman)
 - [Deployment](#deployment)
 
 ---
@@ -38,7 +37,7 @@ FastAPI + PostgreSQL + JWT + Celery + Redis + Docker asosida qurilgan.
 | ORM | SQLAlchemy 2.0 (async, `Mapped` / `mapped_column`) |
 | Ma'lumotlar bazasi | PostgreSQL 16 + asyncpg |
 | Migratsiya | Alembic (async) |
-| Autentifikatsiya | JWT (PyJWT) — access + refresh, DB da saqlanadigan refresh token |
+| Autentifikatsiya | JWT (PyJWT) — access + refresh token |
 | Parol | bcrypt |
 | Fon vazifalar | Celery + Redis |
 | Cache | Redis |
@@ -48,14 +47,13 @@ FastAPI + PostgreSQL + JWT + Celery + Redis + Docker asosida qurilgan.
 
 ## Imkoniyatlar
 
-- **Auth** — register, login, refresh (rotatsiya bilan), logout, change password, me
-- **Profile** — nomzod va kompaniya profillari, avatar/logo yuklash, ochiq kompaniya sahifasi
-- **Resume** — to'liq CRUD, PDF yuklash (5 MB gacha), yuklab olish, asosiy resume belgilash
-- **Vacancy** — to'liq CRUD, qidiruv, 10+ filtr, saralash, sahifalash, ko'rishlar hisobi
+- **Auth** — register, login, refresh, change password, me
+- **Profile** — nomzod ma'lumotlari va kompaniya profili, logo yuklash, ochiq kompaniya sahifasi
+- **Resume** — to'liq CRUD, PDF yuklash (5 MB gacha), yuklab olish
+- **Vacancy** — to'liq CRUD, qidiruv, filtrlar, saralash, sahifalash
 - **Apply** — ariza topshirish, HR tomonidan holat o'zgartirish, bekor qilish
-- **Favorite** — sevimli vakansiyalar
-- **Notification** — ariza va holat o'zgarishlari bo'yicha bildirishnomalar + email
-- **Admin panel** — statistika, foydalanuvchilar, bloklash, rol berish, kompaniya tasdiqlash
+- **Email** — yangi ariza va holat o'zgarishi haqida Celery orqali xabar
+- **Admin panel** — statistika, foydalanuvchilar, bloklash, rol berish
 
 ## Loyiha tuzilishi
 
@@ -71,22 +69,19 @@ FastAPI + PostgreSQL + JWT + Celery + Redis + Docker asosida qurilgan.
 │   ├── db/
 │   │   ├── base.py              # DeclarativeBase + TimestampMixin
 │   │   └── session.py           # async engine, get_db
-│   ├── models/                  # user, profile, resume, vacancy, apply, favorite,
-│   │                            # notification, enums, types
+│   ├── models/                  # user, profile, resume, vacancy, apply, enums
 │   ├── schemas/                 # Pydantic v2 (Create / Update / Out, PageOut, filters)
 │   ├── api/
 │   │   ├── deps.py              # get_current_user, require_roles, pagination
-│   │   └── v1/                  # auth, profile, resume, vacancy, apply,
-│   │                            # favorite, notification, admin, router
-│   └── services/                # auth, vacancy, apply, notification, storage, cache
+│   │   └── v1/                  # auth, profile, resume, vacancy, apply, admin, router
+│   └── services/                # auth, vacancy, apply, email, storage, cache
 ├── alembic/                     # migratsiyalar
 ├── scripts/seed.py              # demo ma'lumotlar
-├── tests/                       # 50 ta test
-├── media/                       # yuklangan fayllar (resumes, avatars, logos)
+├── tests/                       # 45 ta test
+├── media/                       # yuklangan fayllar (resumes, logos)
 ├── docker-compose.yml
 ├── Dockerfile
 ├── requirements.txt
-├── postman_collection.json
 └── DRAWSQL.md                   # ERD + DDL
 ```
 
@@ -190,20 +185,19 @@ nusxalang → o'ng yuqoridagi **Authorize** tugmasini bosib qo'ying.
 
 | Metod | Endpoint | Ruxsat | Tavsif |
 |---|---|---|---|
-| POST | `/register/` | ochiq | Ro'yxatdan o'tish (`candidate` yoki `hr`), profil avtomatik yaratiladi |
+| POST | `/register/` | ochiq | Ro'yxatdan o'tish (`candidate` yoki `hr`) |
 | POST | `/login/` | ochiq | Access + refresh token |
-| POST | `/refresh/` | ochiq | Token yangilash (eski refresh bekor qilinadi) |
-| POST | `/logout/` | auth | Refresh tokenni bekor qilish |
-| POST | `/change-password/` | auth | Parol almashtirish, barcha sessiyalar yopiladi |
+| POST | `/refresh/` | ochiq | Refresh token orqali yangi juftlik |
+| POST | `/change-password/` | auth | Parol almashtirish |
 | GET | `/me/` | auth | Joriy foydalanuvchi |
 
 ### Profile — `/api/profile`
 
 | Metod | Endpoint | Ruxsat | Tavsif |
 |---|---|---|---|
-| GET | `/` | auth | Rolga mos profil |
+| GET | `/` | auth | Foydalanuvchi + (HR bo'lsa) kompaniya profili |
 | PUT | `/update/` | auth | Profilni yangilash (faqat rolga tegishli maydonlar) |
-| POST | `/upload-image/` | auth | Avatar (candidate) yoki logo (HR) |
+| POST | `/upload-image/` | hr | Kompaniya logotipi |
 | GET | `/companies/{id}/` | ochiq | Kompaniya sahifasi |
 
 ### Resume — `/api/resumes`
@@ -227,7 +221,7 @@ nusxalang → o'ng yuqoridagi **Authorize** tugmasini bosib qo'ying.
 | GET | `/` | ochiq | Ro'yxat: qidiruv + filtr + saralash + sahifalash |
 | POST | `/create/` | hr | Vakansiya joylash |
 | GET | `/my/` | hr | O'z vakansiyalari |
-| GET | `/{id}/` | ochiq | Tafsilotlar (`views_count` oshadi) |
+| GET | `/{id}/` | ochiq | Tafsilotlar |
 | PUT | `/{id}/` | egasi / admin | Yangilash |
 | DELETE | `/{id}/` | egasi / admin | Soft delete (`is_active=false`) |
 | GET | `/{id}/applies/` | egasi / admin | Kelgan arizalar |
@@ -242,23 +236,6 @@ nusxalang → o'ng yuqoridagi **Authorize** tugmasini bosib qo'ying.
 | PATCH | `/{id}/status/` | vakansiya egasi | Holatni o'zgartirish |
 | DELETE | `/{id}/` | egasi | Bekor qilish (faqat `pending`) |
 
-### Favorite — `/api/favorites`
-
-| Metod | Endpoint | Tavsif |
-|---|---|---|
-| GET | `/` | Sevimlilar ro'yxati |
-| POST | `/{vacancy_id}/` | Qo'shish |
-| DELETE | `/{vacancy_id}/` | Olib tashlash |
-
-### Notification — `/api/notifications`
-
-| Metod | Endpoint | Tavsif |
-|---|---|---|
-| GET | `/` | Ro'yxat (`?is_read=false` filtri bilan) |
-| GET | `/unread-count/` | O'qilmaganlar soni |
-| PATCH | `/{id}/read/` | O'qilgan deb belgilash |
-| PATCH | `/read-all/` | Barchasini o'qilgan deb belgilash |
-
 ### Admin — `/api/admin` (faqat `admin`)
 
 | Metod | Endpoint | Tavsif |
@@ -270,7 +247,6 @@ nusxalang → o'ng yuqoridagi **Authorize** tugmasini bosib qo'ying.
 | DELETE | `/users/{id}/` | O'chirish |
 | GET | `/vacancies/` | Barcha vakansiyalar (nofaollari ham) |
 | PATCH | `/vacancies/{id}/toggle/` | Yoqish / o'chirish |
-| PATCH | `/companies/{id}/verify/` | Kompaniyani tasdiqlash |
 
 ## Rollar va ruxsatlar matritsasi
 
@@ -282,7 +258,6 @@ nusxalang → o'ng yuqoridagi **Authorize** tugmasini bosib qo'ying.
 | Ariza topshirish | ✅ | ❌ | — |
 | Ariza holatini o'zgartirish | ❌ | ✅ (o'z vakansiyasi) | ✅ |
 | Nomzod resume'sini ko'rish | o'ziniki | ariza kelganda | ✅ |
-| Sevimlilar | ✅ | ✅ | ✅ |
 | Admin panel | ❌ | ❌ | ✅ |
 
 Ruxsatlar `app/api/deps.py` dagi qayta ishlatiladigan dependency'lar orqali beriladi:
@@ -297,20 +272,17 @@ Obyekt darajasidagi egalik tekshiruvi service qatlamida
 | Parametr | Misol | Tavsif |
 |---|---|---|
 | `search` | `python` | Sarlavha, tavsif va kompaniya nomi bo'yicha (`ILIKE`) |
-| `country`, `city` | `Tashkent` | Joylashuv |
+| `city` | `Tashkent` | Joylashuv |
 | `employment_type` | `full_time` | `full_time` / `part_time` / `contract` / `internship` |
-| `work_mode` | `remote` | `remote` / `onsite` / `hybrid` |
-| `experience_level` | `middle` | `intern` / `junior` / `middle` / `senior` / `lead` |
 | `salary_min`, `salary_max` | `5000000` | Maosh oralig'i bo'yicha kesishma |
-| `skills` | `?skills=python&skills=sql` | Barcha ko'rsatilgan ko'nikmalar mavjud bo'lishi kerak |
 | `company_id` | `1` | Kompaniya bo'yicha |
-| `ordering` | `-salary_max` | `-created_at`, `created_at`, `-salary_max`, `salary_max`, `-views_count`, `title` |
+| `ordering` | `-salary_max` | `-created_at`, `created_at`, `-salary_max`, `salary_max`, `title` |
 | `page`, `page_size` | `1`, `10` | `page_size` maksimum 100 |
 
 Misol:
 
 ```bash
-curl "http://localhost:8000/api/vacancies/?search=python&city=Tashkent&work_mode=remote&salary_min=8000000&skills=fastapi&ordering=-salary_max&page=1&page_size=10"
+curl "http://localhost:8000/api/vacancies/?search=python&city=Tashkent&salary_min=8000000&ordering=-salary_max&page=1&page_size=10"
 ```
 
 Javob formati barcha ro'yxatlar uchun bir xil:
@@ -325,7 +297,7 @@ Javob formati barcha ro'yxatlar uchun bir xil:
 }
 ```
 
-Token bilan so'ralganda har bir vakansiyada `is_applied` va `is_favorite` belgilari ham keladi.
+Token bilan so'ralganda har bir vakansiyada `is_applied` belgisi ham keladi.
 
 ## Validatsiyalar
 
@@ -356,35 +328,32 @@ Validatsiya xatolari qo'shimcha `errors` massivini ham o'z ichiga oladi.
 
 - **Parol** — bcrypt bilan hashlanadi; javoblarda hech qachon qaytmaydi.
 - **JWT** — access (30 daq) va refresh (7 kun); token ichida `sub`, `role`, `type`, `jti`.
-- **Refresh rotatsiyasi** — har yangilanishda eski token DB da `revoked=true` bo'ladi,
-  shuning uchun logout haqiqatdan ishlaydi va o'g'irlangan token qayta ishlatilmaydi.
+  Tokenlar DB da saqlanmaydi — `POST /api/auth/refresh/` refresh tokenni imzosi va
+  muddati bo'yicha tekshiradi.
 - **Rollar** — `require_roles()` dependency; obyekt egaligi service qatlamida.
 - **Fayllar** — nomi UUID ga almashtiriladi (path traversal oldini olish), turi va hajmi
   bo'laklab o'qish davomida tekshiriladi (butun fayl xotiraga olinmaydi).
-- **Bloklangan foydalanuvchi** — har bir so'rovda `is_blocked` / `is_active` tekshiriladi.
+- **Bloklangan foydalanuvchi** — har bir so'rovda `is_active` tekshiriladi.
 - **CORS** — `.env` orqali boshqariladi.
 
 ## Ma'lumotlar bazasi
 
-9 ta jadval: `users`, `refresh_tokens`, `candidate_profiles`, `company_profiles`,
-`resumes`, `vacancies`, `applies`, `favorites`, `notifications`.
+5 ta jadval: `users`, `company_profiles`, `resumes`, `vacancies`, `applies`.
 
 To'liq ERD va DrawSQL uchun tayyor DDL — [`DRAWSQL.md`](./DRAWSQL.md).
 
 ```mermaid
 erDiagram
-    USERS ||--o| CANDIDATE_PROFILES : ""
     USERS ||--o| COMPANY_PROFILES : ""
     USERS ||--o{ RESUMES : ""
     USERS ||--o{ APPLIES : ""
-    USERS ||--o{ FAVORITES : ""
-    USERS ||--o{ NOTIFICATIONS : ""
-    USERS ||--o{ REFRESH_TOKENS : ""
     COMPANY_PROFILES ||--o{ VACANCIES : ""
     VACANCIES ||--o{ APPLIES : ""
-    VACANCIES ||--o{ FAVORITES : ""
     RESUMES ||--o{ APPLIES : ""
 ```
+
+Nomzodning telefon/shahar ma'lumoti `users` jadvalida saqlanadi — alohida nomzod profili
+jadvali yo'q. `resumes.skills` vergul bilan ajratilgan matn.
 
 Migratsiyalar:
 
@@ -396,11 +365,10 @@ alembic downgrade -1
 
 ## Celery, Redis va email
 
-Bildirishnoma quyidagi hodisalarda yaratiladi va (yoqilgan bo'lsa) email jo'natiladi:
+Email quyidagi hodisalarda (yoqilgan bo'lsa) Celery navbati orqali jo'natiladi:
 
-1. Ro'yxatdan o'tish → xush kelibsiz xati
-2. Nomzod ariza topshirdi → HR ga xabar
-3. HR ariza holatini o'zgartirdi → nomzodga xabar
+1. Nomzod ariza topshirdi → HR ga xabar
+2. HR ariza holatini o'zgartirdi → nomzodga xabar
 
 ```bash
 celery -A app.worker.celery_app worker --loglevel=info
@@ -418,26 +386,17 @@ Redis, shuningdek, anonim foydalanuvchilar uchun vakansiya ro'yxatini cache'layd
 pytest -q
 ```
 
-50 ta test — auth oqimi, resume CRUD va fayl validatsiyasi, vacancy CRUD/filtrlar,
+45 ta test — auth oqimi, resume CRUD va fayl validatsiyasi, vacancy CRUD/filtrlar,
 apply tizimi qoidalari, rollar va admin panel. Testlar izolyatsiyalangan SQLite
 bazasida ishlaydi, PostgreSQL talab qilinmaydi.
 
 ```
-tests/test_auth.py          register, login, refresh rotatsiyasi, parol almashtirish
+tests/test_auth.py          register, login, refresh, parol almashtirish
 tests/test_resume.py        CRUD, PDF/hajm validatsiyasi, HR ko'rish huquqi
-tests/test_vacancy.py       CRUD, 12 ta filtr holati, permission
+tests/test_vacancy.py       CRUD, filtrlar, permission
 tests/test_apply.py         takroriy ariza, deadline, resume egaligi, status oqimi
-tests/test_permissions.py   rollar, profil maydonlari, admin panel, favorites
+tests/test_permissions.py   rollar, profil maydonlari, admin panel
 ```
-
-## Postman
-
-`postman_collection.json` — 9 ta papka, 48 ta so'rov. Import qilgach:
-
-1. `base_url` o'zgaruvchisi `http://localhost:8000` ga sozlangan.
-2. **Auth → Login** so'rovini yuboring — `access_token` va `refresh_token` avtomatik
-   collection o'zgaruvchilariga saqlanadi va qolgan so'rovlarga qo'llanadi.
-3. Create so'rovlari `vacancy_id`, `resume_id`, `apply_id` ni ham avtomatik saqlaydi.
 
 ## Deployment
 
@@ -461,9 +420,8 @@ Ishlab chiqarishga chiqarishdan oldin:
 3. Register (HR va candidate) → Login → Authorize (1 daq)
 4. HR: kompaniya profilini to'ldirish → vakansiya yaratish (1 daq)
 5. Candidate: resume yaratish → PDF yuklash → 6 MB fayl bilan xatoni ko'rsatish (1,5 daq)
-6. Qidiruv va filtrlar: `search`, `city`, `work_mode`, `skills`, `page` (1 daq)
+6. Qidiruv va filtrlar: `search`, `city`, `employment_type`, `page` (1 daq)
 7. Apply → takroriy apply `409` → deadline xatosi (1,5 daq)
-8. HR: arizalar ro'yxati → statusni `interview` ga o'zgartirish → candidate'da
-   bildirishnoma (1 daq)
+8. HR: arizalar ro'yxati → statusni `interview` ga o'zgartirish (1 daq)
 9. Admin: statistika, foydalanuvchini bloklash (1 daq)
 10. `pytest -q` natijasi (30 s)

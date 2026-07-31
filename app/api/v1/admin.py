@@ -15,7 +15,6 @@ from app.schemas.admin import BlockUpdate, RoleUpdate, StatsOut
 from app.schemas.auth import UserOut
 from app.schemas.common import Message, PageOut
 from app.schemas.filters import UserFilterDep, VacancyFilterDep
-from app.schemas.profile import CompanyProfileOut
 from app.schemas.vacancy import VacancyOut
 from app.services import cache, vacancy_service
 
@@ -48,7 +47,7 @@ async def stats(admin: CurrentAdmin, db: DbSession) -> StatsOut:
         candidates=await count(User, User.role == Role.CANDIDATE),
         hr_users=await count(User, User.role == Role.HR),
         admins=await count(User, User.role == Role.ADMIN),
-        blocked_users=await count(User, User.is_blocked.is_(True)),
+        blocked_users=await count(User, User.is_active.is_(False)),
         companies=await count(CompanyProfile),
         resumes=await count(Resume),
         total_vacancies=await count(Vacancy),
@@ -75,8 +74,8 @@ async def list_users(
         base = base.where(or_(User.email.ilike(pattern), User.full_name.ilike(pattern)))
     if filters.role:
         base = base.where(User.role == filters.role)
-    if filters.is_blocked is not None:
-        base = base.where(User.is_blocked.is_(filters.is_blocked))
+    if filters.is_active is not None:
+        base = base.where(User.is_active.is_(filters.is_active))
 
     total = await db.scalar(
         select(func.count()).select_from(base.with_only_columns(User.id).subquery())
@@ -92,6 +91,7 @@ async def list_users(
     "/users/{user_id}/block/",
     response_model=UserOut,
     summary="Foydalanuvchini bloklash / blokdan chiqarish",
+    description="Bloklangan foydalanuvchi `is_active=false` bo'ladi va tizimga kira olmaydi.",
 )
 async def block_user(
     user_id: int, payload: BlockUpdate, admin: CurrentAdmin, db: DbSession
@@ -100,7 +100,7 @@ async def block_user(
     if user.id == admin.id:
         raise ValidationError("O'zingizni bloklay olmaysiz")
 
-    user.is_blocked = payload.is_blocked
+    user.is_active = not payload.is_blocked
     await db.commit()
     await db.refresh(user)
     return UserOut.model_validate(user)
@@ -128,7 +128,7 @@ async def change_role(
     "/users/{user_id}/",
     response_model=Message,
     summary="Foydalanuvchini o'chirish",
-    description="Bog'liq profil, resume, ariza va bildirishnomalar ham o'chadi (cascade).",
+    description="Bog'liq kompaniya profili, resume va arizalar ham o'chadi (cascade).",
 )
 async def delete_user(user_id: int, admin: CurrentAdmin, db: DbSession) -> Message:
     user = await _get_user(db, user_id)
@@ -168,24 +168,6 @@ async def toggle_vacancy(vacancy_id: int, admin: CurrentAdmin, db: DbSession) ->
     await db.refresh(vacancy)
     await cache.invalidate(vacancy_service.CACHE_PREFIX)
     return vacancy_service.serialize(vacancy)
-
-
-@router.patch(
-    "/companies/{company_id}/verify/",
-    response_model=CompanyProfileOut,
-    summary="Kompaniyani tasdiqlash",
-)
-async def verify_company(
-    company_id: int, admin: CurrentAdmin, db: DbSession
-) -> CompanyProfileOut:
-    company = await db.get(CompanyProfile, company_id)
-    if company is None:
-        raise NotFoundError("Kompaniya topilmadi")
-
-    company.is_verified = not company.is_verified
-    await db.commit()
-    await db.refresh(company)
-    return CompanyProfileOut.model_validate(company)
 
 
 async def _get_user(db: DbSession, user_id: int) -> User:

@@ -100,14 +100,11 @@ async def vacancy_id(client: AsyncClient, hr_headers: dict[str, str]) -> int:
         json={
             "title": "Python Backend Developer",
             "description": "FastAPI loyihasida backend yozish uchun dasturchi kerak",
+            "requirements": "Python, FastAPI, PostgreSQL",
             "employment_type": "full_time",
-            "work_mode": "remote",
-            "experience_level": "middle",
             "salary_min": 5000000,
             "salary_max": 12000000,
             "city": "Tashkent",
-            "country": "Uzbekistan",
-            "skills": ["python", "fastapi"],
             "deadline": "2030-12-31",
         },
     )
@@ -120,7 +117,7 @@ async def resume_id(client: AsyncClient, candidate_headers: dict[str, str]) -> i
     response = await client.post(
         "/api/resumes/",
         headers=candidate_headers,
-        json={"title": "Python Developer", "skills": ["python"], "is_primary": True},
+        json={"title": "Python Developer", "skills": "python"},
     )
     assert response.status_code == 201, response.text
     return response.json()["id"]

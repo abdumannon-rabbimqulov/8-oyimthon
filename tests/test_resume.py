@@ -15,11 +15,10 @@ async def test_crud_flow(client: AsyncClient, candidate_headers: dict[str, str])
     created = await client.post(
         "/api/resumes/",
         headers=candidate_headers,
-        json={"title": "Backend Developer", "skills": ["Python", "SQL"]},
+        json={"title": "Backend Developer", "skills": "python, sql"},
     )
     assert created.status_code == 201
-    # Ko'nikmalar normallashtiriladi (kichik harf, tartiblangan, takrorsiz).
-    assert created.json()["skills"] == ["python", "sql"]
+    assert created.json()["skills"] == "python, sql"
 
     resume_id = created.json()["id"]
 
@@ -58,9 +57,7 @@ async def test_upload_pdf(
     )
     assert response.status_code == 200
 
-    data = response.json()
-    assert data["file_name"] == "cv.pdf"
-    assert data["file_url"].startswith(settings.MEDIA_URL)
+    assert response.json()["file_url"].startswith(settings.MEDIA_URL)
 
     download = await client.get(
         f"/api/resumes/{resume_id}/download/", headers=candidate_headers

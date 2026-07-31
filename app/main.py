@@ -17,7 +17,7 @@ DESCRIPTION = """
 ### Rollar
 | Rol | Imkoniyatlar |
 |---|---|
-| `candidate` | Resume yaratish, vakansiyalarga ariza topshirish, sevimlilar |
+| `candidate` | Resume yaratish, vakansiyalarga ariza topshirish |
 | `hr` | Kompaniya profili, vakansiya joylash, arizalarni ko'rib chiqish |
 | `admin` | Foydalanuvchilar, vakansiyalar va statistikani boshqarish |
 
@@ -33,8 +33,6 @@ TAGS_METADATA = [
     {"name": "Resume", "description": "Resume CRUD va PDF yuklash (≤ 5 MB)"},
     {"name": "Vacancy", "description": "Vakansiya CRUD, qidiruv, filtr, sahifalash"},
     {"name": "Apply", "description": "Ariza topshirish va holatini boshqarish"},
-    {"name": "Favorite", "description": "Sevimli vakansiyalar"},
-    {"name": "Notification", "description": "Bildirishnomalar"},
     {"name": "Admin", "description": "Admin panel"},
 ]
 

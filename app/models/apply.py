@@ -41,7 +41,6 @@ class Apply(Base, TimestampMixin):
         nullable=False,
         index=True,
     )
-    hr_note: Mapped[str | None] = mapped_column(Text)
 
     vacancy: Mapped[Vacancy] = relationship(back_populates="applies", lazy="selectin")
     candidate: Mapped[User] = relationship(back_populates="applies", lazy="selectin")

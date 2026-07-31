@@ -38,10 +38,8 @@ async def get_current_user(
     user = await db.get(User, int(payload["sub"]))
     if user is None:
         raise UnauthorizedError("Foydalanuvchi topilmadi")
-    if user.is_blocked:
-        raise PermissionDeniedError("Hisobingiz bloklangan")
     if not user.is_active:
-        raise PermissionDeniedError("Hisobingiz faol emas")
+        raise PermissionDeniedError("Hisobingiz bloklangan")
     return user
 
 

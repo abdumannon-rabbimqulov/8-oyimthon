@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ResumeCreate(BaseModel):
@@ -10,13 +10,12 @@ class ResumeCreate(BaseModel):
     summary: str | None = Field(default=None, examples=["3 yillik tajriba, FastAPI/Django"])
     education: str | None = None
     experience: str | None = None
-    skills: list[str] = Field(default_factory=list, examples=[["python", "postgresql"]])
-    is_primary: bool = False
-
-    @field_validator("skills")
-    @classmethod
-    def _clean_skills(cls, value: list[str]) -> list[str]:
-        return sorted({item.strip().lower() for item in value if item.strip()})
+    skills: str | None = Field(
+        default=None,
+        max_length=500,
+        description="Vergul bilan ajratilgan ko'nikmalar",
+        examples=["python, postgresql"],
+    )
 
 
 class ResumeUpdate(BaseModel):
@@ -24,15 +23,7 @@ class ResumeUpdate(BaseModel):
     summary: str | None = None
     education: str | None = None
     experience: str | None = None
-    skills: list[str] | None = None
-    is_primary: bool | None = None
-
-    @field_validator("skills")
-    @classmethod
-    def _clean_skills(cls, value: list[str] | None) -> list[str] | None:
-        if value is None:
-            return None
-        return sorted({item.strip().lower() for item in value if item.strip()})
+    skills: str | None = Field(default=None, max_length=500)
 
 
 class ResumeOut(BaseModel):
@@ -44,15 +35,11 @@ class ResumeOut(BaseModel):
     summary: str | None
     education: str | None
     experience: str | None
-    skills: list[str]
-    is_primary: bool
-    file_name: str | None
-    file_size: int | None
+    skills: str | None
     file_url: str | None = Field(
         default=None, description="Yuklangan PDF ga havola (mavjud bo'lsa)"
     )
     created_at: datetime
-    updated_at: datetime
 
 
 class ResumeShortOut(BaseModel):
@@ -62,4 +49,3 @@ class ResumeShortOut(BaseModel):
 
     id: int
     title: str
-    file_name: str | None

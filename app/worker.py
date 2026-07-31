@@ -59,23 +59,3 @@ def send_email_task(self, to: str, subject: str, body: str) -> str:
 
     logger.info("Email yuborildi: %s", to)
     return "sent"
-
-
-@celery_app.task(name="jobify.cleanup_expired_tokens")
-def cleanup_expired_tokens() -> int:
-    """Muddati o'tgan refresh tokenlarni tozalaydi (periodic task sifatida ishlatiladi)."""
-    from datetime import UTC, datetime
-
-    from sqlalchemy import create_engine, delete
-    from sqlalchemy.orm import Session
-
-    from app.models.user import RefreshToken
-
-    engine = create_engine(settings.sqlalchemy_sync_url)
-    with Session(engine) as session:
-        result = session.execute(
-            delete(RefreshToken).where(RefreshToken.expires_at < datetime.now(UTC))
-        )
-        session.commit()
-    engine.dispose()
-    return result.rowcount or 0

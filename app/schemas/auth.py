@@ -76,6 +76,7 @@ class UserOut(BaseModel):
     email: EmailStr
     full_name: str
     role: Role
+    phone: str | None
+    city: str | None
     is_active: bool
-    is_blocked: bool
     created_at: datetime

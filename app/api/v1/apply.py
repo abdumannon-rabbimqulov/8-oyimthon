@@ -26,9 +26,9 @@ router = APIRouter(prefix="/apply", tags=["Apply"])
         "Validatsiyalar:\n"
         "- bir vakansiyaga faqat **1 marta** ariza topshirish mumkin (409);\n"
         "- deadline o'tgan yoki yopilgan vakansiyaga ariza topshirib bo'lmaydi (400);\n"
-        "- `resume_id` berilmasa asosiy resume avtomatik biriktiriladi;\n"
+        "- `resume_id` berilmasa oxirgi resume avtomatik biriktiriladi;\n"
         "- resume boshqa nomzodga tegishli bo'lsa 403.\n\n"
-        "Ariza qabul qilingach vakansiya HR iga bildirishnoma va email yuboriladi."
+        "Ariza qabul qilingach vakansiya HR iga email yuboriladi."
     ),
 )
 async def create_apply(
@@ -107,7 +107,7 @@ async def get_apply(apply_id: int, user: CurrentUser, db: DbSession) -> ApplyOut
     summary="Ariza holatini o'zgartirish (HR)",
     description=(
         "Holatlar: `pending`, `reviewed`, `interview`, `accepted`, `rejected`. "
-        "O'zgarish haqida nomzodga bildirishnoma va email boradi."
+        "O'zgarish haqida nomzodga email boradi."
     ),
 )
 async def change_status(
@@ -118,7 +118,7 @@ async def change_status(
 ) -> ApplyOut:
     apply = await apply_service.get_apply_or_404(db, apply_id)
     apply_service.ensure_is_vacancy_owner(user, apply)
-    updated = await apply_service.update_status(db, apply, payload.status, payload.hr_note)
+    updated = await apply_service.update_status(db, apply, payload.status)
     return ApplyOut.model_validate(updated)
 
 

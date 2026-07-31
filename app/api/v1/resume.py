@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, File, UploadFile, status
 from fastapi.responses import FileResponse
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 
 from app.api.deps import CurrentUser, DbSession, PaginationDep
 from app.core.exceptions import NotFoundError, PermissionDeniedError
@@ -58,16 +58,6 @@ def _ensure_owner(user: User, resume: Resume) -> None:
         raise PermissionDeniedError("Bu resume sizga tegishli emas")
 
 
-async def _reset_primary(db: DbSession, candidate_id: int, keep_id: int | None = None) -> None:
-    """Bitta candidate'da faqat bitta asosiy resume bo'lishi kerak."""
-    stmt = update(Resume).where(
-        Resume.candidate_id == candidate_id, Resume.is_primary.is_(True)
-    )
-    if keep_id is not None:
-        stmt = stmt.where(Resume.id != keep_id)
-    await db.execute(stmt.values(is_primary=False))
-
-
 @router.get(
     "/",
     response_model=PageOut[ResumeOut],
@@ -81,7 +71,7 @@ async def list_resumes(
         select(func.count()).select_from(base.with_only_columns(Resume.id).subquery())
     )
     result = await db.execute(
-        base.order_by(Resume.is_primary.desc(), Resume.created_at.desc())
+        base.order_by(Resume.created_at.desc())
         .offset(pagination.offset)
         .limit(pagination.limit)
     )
@@ -102,11 +92,6 @@ async def create_resume(payload: ResumeCreate, user: CurrentUser, db: DbSession)
 
     resume = Resume(candidate_id=user.id, **payload.model_dump())
     db.add(resume)
-    await db.flush()
-
-    if resume.is_primary:
-        await _reset_primary(db, user.id, keep_id=resume.id)
-
     await db.commit()
     await db.refresh(resume)
     return _serialize(resume)
@@ -128,9 +113,6 @@ async def update_resume(
 
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(resume, field, value)
-
-    if resume.is_primary:
-        await _reset_primary(db, resume.candidate_id, keep_id=resume.id)
 
     await db.commit()
     await db.refresh(resume)
@@ -172,10 +154,7 @@ async def upload_resume_file(
 
     saved = await storage.save_pdf(file)
     storage.delete_file(resume.file_path)
-
     resume.file_path = saved.path
-    resume.file_name = saved.name
-    resume.file_size = saved.size
 
     await db.commit()
     await db.refresh(resume)
@@ -198,8 +177,4 @@ async def download_resume(resume_id: int, user: CurrentUser, db: DbSession) -> F
     if not path.exists():
         raise NotFoundError("Fayl serverda topilmadi")
 
-    return FileResponse(
-        path,
-        media_type="application/pdf",
-        filename=resume.file_name or path.name,
-    )
+    return FileResponse(path, media_type="application/pdf", filename=path.name)

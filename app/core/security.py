@@ -60,11 +60,13 @@ def create_access_token(user_id: int, role: str) -> str:
     )
 
 
-def create_refresh_token(user_id: int, role: str) -> tuple[str, datetime]:
-    """Refresh token va uning tugash vaqtini qaytaradi (DB ga yozish uchun)."""
-    expires_delta = timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
-    token = _create_token(user_id, "refresh", expires_delta, {"role": role})
-    return token, datetime.now(UTC) + expires_delta
+def create_refresh_token(user_id: int, role: str) -> str:
+    return _create_token(
+        user_id,
+        "refresh",
+        timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS),
+        {"role": role},
+    )
 
 
 def decode_token(token: str, expected_type: TokenType | None = None) -> dict[str, Any]:

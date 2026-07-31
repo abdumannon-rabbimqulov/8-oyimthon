@@ -1,4 +1,4 @@
-"""Loyihada ishlatiladigan barcha enum turlari."""
+"""Loyihada ishlatiladigan enum turlari."""
 
 from enum import StrEnum
 
@@ -29,30 +29,9 @@ class EmploymentType(StrEnum):
     INTERNSHIP = "internship"
 
 
-class WorkMode(StrEnum):
-    REMOTE = "remote"
-    ONSITE = "onsite"
-    HYBRID = "hybrid"
-
-
-class ExperienceLevel(StrEnum):
-    INTERN = "intern"
-    JUNIOR = "junior"
-    MIDDLE = "middle"
-    SENIOR = "senior"
-    LEAD = "lead"
-
-
 class ApplyStatus(StrEnum):
     PENDING = "pending"
     REVIEWED = "reviewed"
     INTERVIEW = "interview"
     ACCEPTED = "accepted"
     REJECTED = "rejected"
-
-
-class NotificationType(StrEnum):
-    SYSTEM = "system"
-    APPLY = "apply"
-    APPLY_STATUS = "apply_status"
-    VACANCY = "vacancy"

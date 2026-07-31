@@ -1,17 +1,15 @@
-"""Profile endpointlari (candidate va company)."""
+"""Profile endpointlari (nomzod va kompaniya)."""
 
 from typing import Annotated
 
 from fastapi import APIRouter, File, UploadFile
-from sqlalchemy import inspect
 
-from app.api.deps import CurrentUser, DbSession
+from app.api.deps import CurrentHR, CurrentUser, DbSession
 from app.core.exceptions import NotFoundError, ValidationError
 from app.models.enums import Role
-from app.models.profile import CandidateProfile, CompanyProfile
+from app.models.profile import CompanyProfile
 from app.models.user import User
 from app.schemas.profile import (
-    CandidateProfileOut,
     CompanyProfileOut,
     ProfileOut,
     ProfileUpdate,
@@ -20,50 +18,37 @@ from app.services import storage
 
 router = APIRouter(prefix="/profile", tags=["Profile"])
 
-# Foydalanuvchi o'zi o'zgartira olmaydigan ustunlar.
-_READONLY_FIELDS = {"id", "user_id", "created_at", "updated_at", "is_verified", "logo", "avatar"}
+# Rol bo'yicha tahrirlash mumkin bo'lgan maydonlar.
+CANDIDATE_FIELDS = {"full_name", "phone", "city"}
+COMPANY_FIELDS = {"name", "description", "website", "city"}
 
 
-def _editable_fields(model: type) -> set[str]:
-    """Profil modelidagi tahrirlash mumkin bo'lgan ustunlar nomlari."""
-    return {column.key for column in inspect(model).mapper.column_attrs} - _READONLY_FIELDS
-
-
-async def _get_own_profile(db: DbSession, user: User) -> CandidateProfile | CompanyProfile:
-    """Foydalanuvchi roliga mos profilni qaytaradi, bo'lmasa yaratadi."""
-    if user.role == Role.HR:
-        profile = user.company_profile
-        if profile is None:
-            profile = CompanyProfile(user_id=user.id, name=user.full_name)
-            db.add(profile)
-            await db.commit()
-            await db.refresh(profile)
-        return profile
-
-    profile = user.candidate_profile
-    if profile is None:
-        profile = CandidateProfile(user_id=user.id)
-        db.add(profile)
+async def _get_company(db: DbSession, user: User) -> CompanyProfile:
+    """HR ning kompaniya profilini qaytaradi, bo'lmasa yaratadi."""
+    company = user.company_profile
+    if company is None:
+        company = CompanyProfile(user_id=user.id, name=user.full_name)
+        db.add(company)
         await db.commit()
-        await db.refresh(profile)
-    return profile
+        await db.refresh(company)
+    return company
+
+
+async def _build_profile(db: DbSession, user: User) -> ProfileOut:
+    if user.role != Role.HR:
+        return ProfileOut(user=user)
+    company = await _get_company(db, user)
+    return ProfileOut(user=user, company_profile=CompanyProfileOut.model_validate(company))
 
 
 @router.get(
     "/",
     response_model=ProfileOut,
     summary="Mening profilim",
-    description="Foydalanuvchi ma'lumotlari va roliga mos profil (candidate yoki company).",
+    description="Foydalanuvchi ma'lumotlari; HR uchun kompaniya profili ham qaytadi.",
 )
 async def get_profile(user: CurrentUser, db: DbSession) -> ProfileOut:
-    profile = await _get_own_profile(db, user)
-    if isinstance(profile, CompanyProfile):
-        return ProfileOut(
-            user=user, company_profile=CompanyProfileOut.model_validate(profile)
-        )
-    return ProfileOut(
-        user=user, candidate_profile=CandidateProfileOut.model_validate(profile)
-    )
+    return await _build_profile(db, user)
 
 
 @router.put(
@@ -72,7 +57,7 @@ async def get_profile(user: CurrentUser, db: DbSession) -> ProfileOut:
     summary="Profilni yangilash",
     description=(
         "Faqat yuborilgan maydonlar yangilanadi. Rolga tegishli bo'lmagan maydon "
-        "yuborilsa 400 qaytariladi (masalan candidate `industry` yubora olmaydi)."
+        "yuborilsa 400 qaytariladi (masalan nomzod `name` yubora olmaydi)."
     ),
 )
 async def update_profile(
@@ -80,65 +65,46 @@ async def update_profile(
     user: CurrentUser,
     db: DbSession,
 ) -> ProfileOut:
-    profile = await _get_own_profile(db, user)
-
     data = payload.model_dump(exclude_unset=True)
-    unknown = set(data) - _editable_fields(type(profile))
+    allowed = COMPANY_FIELDS if user.role == Role.HR else CANDIDATE_FIELDS
+
+    unknown = set(data) - allowed
     if unknown:
         raise ValidationError(
-            "Sizning rolingiz uchun mavjud bo'lmagan maydonlar: "
-            + ", ".join(sorted(unknown))
+            "Sizning rolingiz uchun mavjud bo'lmagan maydonlar: " + ", ".join(sorted(unknown))
         )
     if data.get("website") is not None:
         data["website"] = str(data["website"])
 
+    target = await _get_company(db, user) if user.role == Role.HR else user
     for field, value in data.items():
-        setattr(profile, field, value)
+        setattr(target, field, value)
 
     await db.commit()
-    await db.refresh(profile)
-
-    if isinstance(profile, CompanyProfile):
-        return ProfileOut(
-            user=user, company_profile=CompanyProfileOut.model_validate(profile)
-        )
-    return ProfileOut(
-        user=user, candidate_profile=CandidateProfileOut.model_validate(profile)
-    )
+    await db.refresh(target)
+    return await _build_profile(db, user)
 
 
 @router.post(
     "/upload-image/",
-    response_model=ProfileOut,
-    summary="Avatar / logo yuklash",
-    description="Candidate uchun avatar, HR uchun kompaniya logotipi (jpg/png/webp, ≤ 2 MB).",
+    response_model=CompanyProfileOut,
+    summary="Kompaniya logotipini yuklash (HR)",
+    description="jpg/png/webp, maksimal 2 MB. Eski rasm almashtiriladi.",
 )
-async def upload_image(
-    user: CurrentUser,
+async def upload_logo(
+    user: CurrentHR,
     db: DbSession,
     file: Annotated[UploadFile, File(description="Rasm fayli")],
-) -> ProfileOut:
-    profile = await _get_own_profile(db, user)
-    folder = "logos" if isinstance(profile, CompanyProfile) else "avatars"
-    saved = await storage.save_image(file, folder)
+) -> CompanyProfileOut:
+    company = await _get_company(db, user)
+    saved = await storage.save_image(file, "logos")
 
-    if isinstance(profile, CompanyProfile):
-        storage.delete_file(profile.logo)
-        profile.logo = saved.path
-    else:
-        storage.delete_file(profile.avatar)
-        profile.avatar = saved.path
+    storage.delete_file(company.logo)
+    company.logo = saved.path
 
     await db.commit()
-    await db.refresh(profile)
-
-    if isinstance(profile, CompanyProfile):
-        return ProfileOut(
-            user=user, company_profile=CompanyProfileOut.model_validate(profile)
-        )
-    return ProfileOut(
-        user=user, candidate_profile=CandidateProfileOut.model_validate(profile)
-    )
+    await db.refresh(company)
+    return CompanyProfileOut.model_validate(company)
 
 
 @router.get(

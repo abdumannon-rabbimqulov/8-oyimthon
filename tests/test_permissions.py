@@ -56,7 +56,7 @@ async def test_admin_stats_and_block(
     blocked = await client.patch(
         f"/api/admin/users/{hr_id}/block/", headers=headers, json={"is_blocked": True}
     )
-    assert blocked.json()["is_blocked"] is True
+    assert blocked.json()["is_active"] is False
 
     # Bloklangan foydalanuvchi tizimga kira olmaydi.
     login = await client.post(
@@ -69,7 +69,7 @@ async def test_candidate_cannot_send_company_fields(
     client: AsyncClient, candidate_headers: dict[str, str]
 ) -> None:
     response = await client.put(
-        "/api/profile/update/", headers=candidate_headers, json={"industry": "IT"}
+        "/api/profile/update/", headers=candidate_headers, json={"description": "IT"}
     )
     assert response.status_code == 400
 
@@ -80,34 +80,15 @@ async def test_profile_update_by_role(
     candidate = await client.put(
         "/api/profile/update/",
         headers=candidate_headers,
-        json={"city": "Tashkent", "position": "Backend Developer", "skills": ["Python"]},
+        json={"city": "Tashkent", "phone": "+998901234567"},
     )
     assert candidate.status_code == 200
-    assert candidate.json()["candidate_profile"]["skills"] == ["python"]
+    assert candidate.json()["user"]["city"] == "Tashkent"
 
     company = await client.put(
         "/api/profile/update/",
         headers=hr_headers,
-        json={"name": "Jobify LLC", "industry": "IT", "website": "https://jobify.uz"},
+        json={"name": "Jobify LLC", "website": "https://jobify.uz"},
     )
     assert company.status_code == 200
     assert company.json()["company_profile"]["name"] == "Jobify LLC"
-
-
-async def test_favorites_flow(
-    client: AsyncClient, candidate_headers: dict[str, str], vacancy_id: int
-) -> None:
-    added = await client.post(f"/api/favorites/{vacancy_id}/", headers=candidate_headers)
-    assert added.status_code == 201
-
-    duplicate = await client.post(f"/api/favorites/{vacancy_id}/", headers=candidate_headers)
-    assert duplicate.status_code == 409
-
-    listing = await client.get("/api/favorites/", headers=candidate_headers)
-    assert listing.json()["total"] == 1
-
-    detail = await client.get(f"/api/vacancies/{vacancy_id}/", headers=candidate_headers)
-    assert detail.json()["is_favorite"] is True
-
-    removed = await client.delete(f"/api/favorites/{vacancy_id}/", headers=candidate_headers)
-    assert removed.status_code == 200
