@@ -1,4 +1,3 @@
-"""Admin panel endpointlari — barchasi `admin` rolini talab qiladi."""
 
 from fastapi import APIRouter
 from sqlalchemy import func, or_, select

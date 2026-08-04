@@ -1,4 +1,3 @@
-"""Resume schema'lari."""
 
 from datetime import datetime
 
